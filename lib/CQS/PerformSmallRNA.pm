@@ -46,7 +46,8 @@ sub supplement_genome_v5 {
 
     #docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_smallrnaseq.20231105.sif ",
     #docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_smallrnaseq.20240117.sif ",
-    docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_smallrnaseq.20260831.sif ",
+    #docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_smallrnaseq.20260831.sif ",
+    docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_smallrnaseq.20261201.sif ",
     smallrna_count => "dotnet /opt/SmallRNACountBuilder/SmallRNACountBuilder.dll",
 
     #miRBase database
