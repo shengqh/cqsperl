@@ -83,6 +83,8 @@ sub singularity_prefix {
 sub global_options {
   return {
     emailType => "FAIL",
+
+    cqstools => "/data/cqs/softwares/cqstools.1.8.14/cqstools.exe",
     
     #constraint => "haswell",
     sratoolkit_setting_file => "/data/cqs/softwares/cqsperl/config/vdb-config/user-settings.mkfg",
