@@ -25,7 +25,7 @@ our $VERSION = '0.01';
 
 sub chipseq_options {
   return {
-    docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs-chipseq.simg ",
+    docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs-chipseq.20240620.sif ",
     annovar_docker_command => images()->{"exomeseq"},
     picard_jar     => "/opt/picard.jar",
 

@@ -105,7 +105,7 @@ sub global_options {
     report_docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/report.sif ",
     sratools_docker_command  => singularity_prefix() . " /data/cqs/softwares/singularity/sra-tools.3.4.1.sif ",
     crc_docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/novartis.20210408.simg ",
-    genepos_docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs-chipseq.simg ",
+    genepos_docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs-chipseq.20240620.sif ",
     fastq_screen_configuration_file => "/data/cqs/softwares/FastQ-Screen/fastq_screen.conf",
 
     correlation_docker_command => singularity_prefix() . " /data/cqs/softwares/singularity/cqs_correlation.20250616.sif",
