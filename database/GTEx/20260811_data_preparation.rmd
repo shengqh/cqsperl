@@ -1,0 +1,261 @@
+--- 
+title: "GTEx data preparation"
+author: 
+- name: "Quanhu Sheng"
+  affiliation: "CQS/Biostatistics, VUMC"
+  email: "quanhu.sheng.1@vumc.org"
+date: "`r format(Sys.time(), '%d %B, %Y')`"
+output: 
+  rmdformats::readthedown:
+    toc_depth: 3
+    code_folding: hide
+    number_sections: yes
+---
+
+```{r,eval=FALSE,echo=FALSE}
+root_dir = '/data/cqs/references/GTEx/v11/20260811_data_preparation'
+dir.create(root_dir, showWarnings=FALSE)
+
+setwd(root_dir)
+
+copy_or_download<-function(source, target=NULL){
+  if(is.null(target)){
+    target = paste0("./", basename(source))
+  }
+  if(file.exists(source)){
+    file.copy(source, target, overwrite=TRUE)
+  }else{
+    if(file.exists(target)){      
+      file.remove(target)
+    }
+    download.file(source, target, "auto")
+  }
+}
+
+copy_or_download('/nobackup/h_cqs/shengq2/program/ngsperl/lib/CQS/reportFunctions.R')
+copy_or_download('/nobackup/h_cqs/shengq2/program/cqsperl/database/GTEx/20260811_data_preparation.rmd')
+
+if(1){
+  date_str = format(Sys.time(), "%Y%m%d")
+  library(xfun)
+  xfun::Rscript_call(
+    rmarkdown::render,
+    list(input="20260811_data_preparation.rmd",
+        output_file=paste0(date_str, "_data_preparation.html"))
+  )
+}
+```
+
+```{css, echo=FALSE}
+#content{
+    max-width:1920px;
+}
+```
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+root_dir = '/data/cqs/references/GTEx/v11/20260811_data_preparation'
+
+library(knitr)
+
+knitr::opts_chunk$set(
+  echo=TRUE, 
+  include=TRUE, 
+  warning=FALSE, 
+  message=FALSE, 
+  results="asis"
+)
+
+date_str = format(Sys.time(), "%Y%m%d")
+
+knitr::opts_knit$set(root.dir = root_dir)
+setwd(root_dir)
+source('reportFunctions.R')
+
+library(data.table)
+library(limma)
+library(edgeR)
+library(Seurat)
+
+gtex_gct="/data/cqs/references/GTEx/v11/GTEx_Analysis_2026-05-19_v11_RNASeQCv2.4.3_gene_reads.gct.gz"
+gtex_annotation="/data/cqs/references/GTEx/v11/GTEx_Analysis_v11_Annotations_SampleAttributesDS.txt"
+```
+
+```{r, echo=FALSE, eval=TRUE}
+cat("\n# Data validation by MD5\n\n")
+
+md5_tbl=rbind(
+  data.frame("file"=gtex_gct, "md5"="e2ecda76f8d3ecf6c64f34862c1251ec"),
+  data.frame("file"=gtex_annotation, "md5"="4c45e25c3fc5ec92a97da0d4bcba1207")
+)
+
+for(i in 1:nrow(md5_tbl)){
+  check_md5(md5_tbl$file[i], md5_tbl$md5[i])
+}
+
+print_table(md5_tbl, row.names=F)
+```
+
+# GTEx count data
+
+```{r}
+count_file="gtex_counts.csv"
+if(!file.exists(count_file)) {
+  gct <- fread(gtex_gct, skip=2, header=TRUE, sep="\t", stringsAsFactors=FALSE)
+
+  # aggregate by gene symbol
+  agg_counts <- gct[
+    , lapply(.SD, sum),
+    by = Description,
+    .SDcols = names(gct)[-(1:2)]
+  ]
+
+  gtex_data = agg_counts |> dplyr::arrange(Description) |> as.data.frame() |> tibble::column_to_rownames("Description")
+  fwrite(as.data.frame(gtex_data) |> tibble::rownames_to_column("Gene"), 
+        file=count_file, 
+        sep=",", 
+        row.names=FALSE, 
+        col.names=TRUE, 
+        quote=FALSE)
+}else{
+  gtex_data=fread(count_file) |> tibble::column_to_rownames("Gene") |> as.matrix()
+}
+```
+
+The GTEx count data was read from `r gtex_gct` and saved to `r count_file`. The counts were aggregated by gene symbol.
+
+# GTEx annotation
+
+```{r}
+meta=fread(gtex_annotation, header=TRUE, sep="\t", stringsAsFactors=FALSE) |>
+  dplyr::select(SAMPID, SMTS, SMTSD) |>
+  dplyr::rename("SampleID"=SAMPID, "Tissue"=SMTS, "TissueDetail"=SMTSD) |>
+  dplyr::arrange(SampleID) |>
+  as.data.frame()
+
+stopifnot(all(colnames(gtex_data) %in% meta$SampleID))
+
+meta = meta[match(colnames(gtex_data), meta$SampleID), ]
+
+stopifnot(all(colnames(gtex_data) == meta$SampleID))
+
+print_table(meta[1:5,], byDT=FALSE, row.names=FALSE)
+
+meta_file="gtex_meta.csv"
+fwrite(meta, file=meta_file, sep=",", row.names=FALSE, col.names=TRUE, quote=FALSE)
+```
+
+The GTEx annotation data was read from `r gtex_annotation` and saved to `r meta_file`. The annotation data contains sample ID, tissue type, and tissue detail.
+
+# GTEx expression data
+
+```{r}
+edgeR_file="gtex_edgeR.rds"
+if(!file.exists(edgeR_file)) {
+  dge <- DGEList(counts = gtex_data)
+  dge <- calcNormFactors(dge, method = "TMM")
+}else{
+  dge=readRDS(edgeR_file)
+}
+```
+
+## CPM by sample
+
+```{r}
+cpm_file="gtex_cpm.csv"
+if(!file.exists(cpm_file)) {
+  cpm_data <- cpm(dge, log = FALSE)
+  fwrite(as.data.frame(cpm_data) |> tibble::rownames_to_column("Gene"), 
+        file=cpm_file, 
+        sep=",", 
+        row.names=FALSE, 
+        col.names=TRUE, 
+        quote=FALSE)
+}
+```
+
+The CPM values were calculated using the `cpm` function from the `edgeR` package with log=FALSE. The CPM values were saved to `r cpm_file`.
+
+## logCPM by sample
+
+```{r}
+logcpm_file="gtex_logcpm.csv"
+if(!file.exists(logcpm_file)) {
+  logcpm_data <- cpm(dge, log = TRUE)
+
+  fwrite(as.data.frame(logcpm_data) |> tibble::rownames_to_column("Gene"), 
+         file=logcpm_file, 
+         sep=",", 
+         row.names=FALSE, 
+         col.names=TRUE, 
+         quote=FALSE)
+}else{
+  logcpm_data=fread(logcpm_file) |> tibble::column_to_rownames("Gene") |> as.matrix()
+}
+```
+
+The logCPM values were calculated using the `cpm` function from the `edgeR` package with log=TRUE. The logCPM values were saved to `r logcpm_file`.
+
+## median logCPM by tissue
+
+```{r}
+median_logcpm_file="gtex_median_logcpm.csv"
+if(!file.exists(median_logcpm_file)) {
+  library(matrixStats)
+
+  groups <- split(seq_len(nrow(meta)), meta$Tissue)
+
+  tissue_median <- vapply(
+    groups,
+    function(idx) rowMedians(logcpm_data[, idx, drop = FALSE]),
+    FUN.VALUE = numeric(nrow(logcpm_data))
+  )
+
+  fwrite(as.data.frame(tissue_median) |> tibble::rownames_to_column("Gene"), 
+         file=median_logcpm_file, 
+         sep=",", 
+         row.names=FALSE, 
+         col.names=TRUE, 
+         quote=FALSE)
+}else{
+  tissue_median=fread(median_logcpm_file) |> tibble::column_to_rownames("Gene") |> as.matrix()
+}
+
+print_table(tissue_median[1:5,1:4], byDT=FALSE, row.names=TRUE)
+```
+
+The median logCPM values for each tissue were calculated and saved to `r median_logcpm_file`. The median logCPM values were calculated across all samples for each tissue.
+
+# Seurat object
+
+```{r}
+obj_file="gtex_logcpm.seurat_obj.rds"
+if(!file.exists(obj_file)) {
+  seu <- CreateSeuratObject(
+    counts = gtex_data,
+    project = "GTEx",
+    meta.data = meta
+  )
+
+  # Add logCPM as the normalized data layer
+  seu[["RNA"]]$data <- as.matrix(logcpm_data)
+
+  saveRDS(seu, file=obj_file)
+}
+```
+
+The seurat object was saved to `r obj_file`. It contains the raw counts, logCPM normalized data, and meta data.
+
+# Output file MD5
+
+```{r}
+output_files=c(meta_file, count_file, edgeR_file, cpm_file, logcpm_file, obj_file, median_logcpm_file)
+md5_tbl=data.frame("file"=output_files, "md5"=sapply(output_files, tools::md5sum))
+print_table(md5_tbl, byDT=FALSE, row.names=F)
+```
+
+# Package info
+
+```{r}
+pkg_table=get_packages_table()
+print_table(pkg_table, byDT=TRUE)
+```
